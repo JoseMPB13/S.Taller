@@ -43,7 +43,25 @@ class Database {
         try {
             $this->connection = new PDO($dsn, $dbConfig['user'], $dbConfig['pass'], $options);
         } catch (PDOException $e) {
-            throw new Exception("Error de conexión a la base de datos ({$driver}): " . $e->getMessage());
+            error_log("Database connection error ({$driver}): " . $e->getMessage());
+
+            $isDebug = defined('APP_DEBUG')
+                ? (bool) APP_DEBUG
+                : in_array(
+                    strtolower(trim((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production')))),
+                    ['development', 'dev'],
+                    true
+                ) || in_array(
+                    strtolower(trim((string)(getenv('APP_DEBUG') !== false ? getenv('APP_DEBUG') : ($_ENV['APP_DEBUG'] ?? 'false')))),
+                    ['1', 'true', 'yes', 'on'],
+                    true
+                );
+
+            if ($isDebug) {
+                throw new Exception("Error de conexión a la base de datos ({$driver}): " . $e->getMessage());
+            }
+
+            throw new Exception("Error de conexión con la base de datos. Contacte al administrador.");
         }
     }
 

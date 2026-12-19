@@ -4,15 +4,80 @@
  * Inicializa el cargador de clases (Autoloader) y arranca la aplicación.
  */
 
-// Habilitar despliegue de errores en desarrollo
+// Configuración segura por defecto antes de cargar entorno
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', '0');
+ini_set('display_startup_errors', '0');
+ini_set('log_errors', '1');
 
 // Definir constante del directorio raíz de la aplicación
 define('ROOT_PATH', dirname(__DIR__));
 
 // Cargar la configuración y variables de entorno antes de definir constantes
 require_once ROOT_PATH . '/config/config.php';
+
+// Habilitar visualización de errores únicamente en desarrollo o modo debug explícito
+$appEnv = strtolower(trim((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production'))));
+$appDebugRaw = strtolower(trim((string)(getenv('APP_DEBUG') !== false ? getenv('APP_DEBUG') : ($_ENV['APP_DEBUG'] ?? 'false'))));
+$isDebug = ($appEnv === 'development' || $appEnv === 'dev' || in_array($appDebugRaw, ['1', 'true', 'yes', 'on'], true));
+
+if (!defined('APP_ENV')) {
+    define('APP_ENV', $appEnv);
+}
+if (!defined('APP_DEBUG')) {
+    define('APP_DEBUG', $isDebug);
+}
+
+if ($isDebug) {
+    ini_set('display_errors', '1');
+    ini_set('display_startup_errors', '1');
+} else {
+    ini_set('display_errors', '0');
+    ini_set('display_startup_errors', '0');
+}
+
+// Manejador global de excepciones para evitar fuga de detalles internos en producción
+set_exception_handler(function (\Throwable $exception) use ($isDebug) {
+    error_log(sprintf(
+        '[%s] Uncaught %s: %s in %s:%d',
+        date('Y-m-d H:i:s'),
+        get_class($exception),
+        $exception->getMessage(),
+        $exception->getFile(),
+        $exception->getLine()
+    ));
+
+    if (!headers_sent()) {
+        http_response_code(500);
+    }
+
+    $acceptHeader = $_SERVER['HTTP_ACCEPT'] ?? '';
+    $isAjax = strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest';
+    $wantsJson = $isAjax || strpos($acceptHeader, 'application/json') !== false;
+
+    if ($wantsJson) {
+        if (!headers_sent()) {
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        $payload = ['error' => 'Error interno del servidor. Intente nuevamente más tarde.'];
+        if ($isDebug) {
+            $payload['debug'] = $exception->getMessage();
+        }
+        echo json_encode($payload);
+        exit(1);
+    }
+
+    if (!headers_sent()) {
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo "<h1>500 - Error interno del servidor</h1>";
+    if ($isDebug) {
+        echo "<p>" . htmlspecialchars($exception->getMessage(), ENT_QUOTES, 'UTF-8') . "</p>";
+    } else {
+        echo "<p>Ocurrió un error inesperado al procesar la solicitud. Intente nuevamente más tarde.</p>";
+    }
+    exit(1);
+});
 
 // Determinar la URL base de forma dinámica y segura
 if (getenv('BASE_URL') !== false) {
@@ -143,10 +208,21 @@ if (class_exists($controllerClass)) {
     } else {
         http_response_code(404);
         echo "<h1>404 - Acción no encontrada</h1>";
-        echo "<p>La acción '{$action}' no existe en el controlador '{$controllerClass}'.</p>";
+        if ($isDebug) {
+            $safeAction = htmlspecialchars($action, ENT_QUOTES, 'UTF-8');
+            $safeClass = htmlspecialchars($controllerClass, ENT_QUOTES, 'UTF-8');
+            echo "<p>La acción '{$safeAction}' no existe en el controlador '{$safeClass}'.</p>";
+        } else {
+            echo "<p>El recurso solicitado no se encuentra disponible.</p>";
+        }
     }
 } else {
     http_response_code(404);
     echo "<h1>404 - Recurso no encontrado</h1>";
-    echo "<p>El controlador '{$controllerClass}' no se encuentra en el sistema.</p>";
+    if ($isDebug) {
+        $safeClass = htmlspecialchars($controllerClass, ENT_QUOTES, 'UTF-8');
+        echo "<p>El controlador '{$safeClass}' no se encuentra en el sistema.</p>";
+    } else {
+        echo "<p>El recurso solicitado no se encuentra disponible.</p>";
+    }
 }
