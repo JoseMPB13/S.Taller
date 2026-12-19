@@ -56,7 +56,7 @@ taller/
 ├── .dockerignore             # Exclusiones de archivos para Docker
 ├── .env.example              # Plantilla de variables de entorno
 ├── database.sql              # Estructura limpia de la Base de Datos
-├── seed.php                  # Script CLI/Navegador para sembrado de datos
+├── seed.php                  # Script CLI para inicialización de esquema y sembrado de datos
 ├── seed_data.sql             # Sentencias SQL para el sembrado inicial
 └── README.md                 # Documentación del proyecto
 ```
@@ -90,7 +90,10 @@ cp .env.example .env
 Edita `.env` con las credenciales de tu base de datos y la URL base:
 
 ```ini
+APP_ENV=development
+APP_DEBUG=false
 DB_HOST=localhost
+DB_PORT=3306
 DB_NAME=taller_mecanico
 DB_USER=root
 DB_PASS=
@@ -104,30 +107,35 @@ BASE_URL=http://localhost/taller
 
 Puedes inicializar la base de datos de dos formas:
 
-#### Opción A: Mediante el Sembrador Automático (Recomendado)
-Asegúrate de que el servidor MySQL esté corriendo, crea una base de datos vacía llamada `taller_mecanico` y ejecuta en tu terminal:
+#### Opción A: Mediante el Sembrador CLI Automático (Recomendado)
+Asegúrate de que el servidor MySQL esté corriendo y ejecuta desde tu terminal (el script `seed.php` funciona exclusivamente por CLI y bloquea ejecuciones vía navegador con HTTP 403 o cuando `APP_ENV=production`):
 
 ```bash
-php seed.php
-```
+# Desde una base de datos MySQL vacía (crea el esquema desde database.sql y siembra datos iniciales)
+php seed.php --init-schema
 
-*Nota: También puedes acceder a este script a través del navegador ingresando a `http://localhost/taller/seed.php`.*
+# Si el esquema ya existe y las tablas están vacías
+php seed.php
+
+# Para vaciar datos existentes y volver a sembrar en entorno de desarrollo
+php seed.php --force-reset
+```
 
 #### Opción B: Importación Manual
 1. Crea la base de datos `taller_mecanico`.
 2. Importa el archivo `database.sql` para crear la estructura de tablas.
-3. Importa el archivo `seed_data.sql` para insertar los datos iniciales de prueba y los roles por defecto.
+3. Ejecuta `php seed.php` desde la terminal (o importa `seed_data.sql` para insertar datos iniciales de prueba).
 
 ### Paso 4: Credenciales de Acceso por Defecto
 
-Una vez sembrados los datos, puedes ingresar al sistema con las siguientes cuentas de prueba:
+Una vez sembrados los datos con `seed.php`, puedes ingresar al sistema con las siguientes cuentas de prueba locales:
 
 *   **Administrador:**
-    *   **Usuario/Correo:** `admin@taller.com`
-    *   **Contraseña:** `admin123`
-*   **Receptor:**
-    *   **Usuario/Correo:** `receptor@taller.com`
-    *   **Contraseña:** `receptor123`
+    *   **Usuario/Correo:** `admin` / `admin@taller.com`
+    *   **Contraseña:** `Admin123!`
+*   **Operador:**
+    *   **Usuario/Correo:** `operador` / `operador@taller.com`
+    *   **Contraseña:** `Operador123!`
 
 ---
 
@@ -141,6 +149,8 @@ En el panel de control de Render (o tu proveedor cloud), configura las siguiente
 
 | Variable | Descripción | Valor de Ejemplo |
 | :--- | :--- | :--- |
+| `APP_ENV` | Entorno de ejecución (`production` desactiva errores detallados y bloquea `seed.php`) | `production` |
+| `APP_DEBUG` | Activa detalles de error solo si es `true` (mantener en `false` en producción) | `false` |
 | `DB_HOST` | Host de la base de datos externa o managed service | `dpg-xxxxxx-mysql.render.com` |
 | `DB_NAME` | Nombre de la base de datos | `taller_mecanico_prod` |
 | `DB_USER` | Usuario de conexión MySQL | `taller_admin` |
